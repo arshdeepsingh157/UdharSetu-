@@ -3,20 +3,35 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: UdharSetu API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: Auth
+    description: Browser and mobile authentication endpoints.
+  - name: products
+    description: Product / inventory operations
+  - name: customers
+    description: Customer & udhaar operations
+  - name: billing
+    description: Point-of-sale billing
+  - name: transactions
+    description: Transactions
+  - name: payments
+    description: Customer payments
+  - name: analytics
+    description: Reports and analytics
+  - name: portal
+    description: Public customer portal lookup
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +39,731 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to OIDC.
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uri
+      responses:
+        '302':
+          description: Redirect.
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '302':
+          description: Redirect to OIDC logout.
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Bad request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  /products:
+    get:
+      tags: [products]
+      operationId: listProducts
+      summary: List products
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+        - name: lowStock
+          in: query
+          required: false
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Product list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+    post:
+      tags: [products]
+      operationId: createProduct
+      summary: Create a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200':
+          description: Created product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /products/{id}:
+    get:
+      tags: [products]
+      operationId: getProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    put:
+      tags: [products]
+      operationId: updateProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200':
+          description: Updated product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    delete:
+      tags: [products]
+      operationId: deleteProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+
+  /customers:
+    get:
+      tags: [customers]
+      operationId: listCustomers
+      summary: List customers (with optional search)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customer list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Customer' }
+    post:
+      tags: [customers]
+      operationId: createCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '200':
+          description: Created customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+  /customers/{id}:
+    get:
+      tags: [customers]
+      operationId: getCustomer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Customer with ledger
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+    put:
+      tags: [customers]
+      operationId: updateCustomer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '200':
+          description: Updated customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+    delete:
+      tags: [customers]
+      operationId: deleteCustomer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+
+  /billing/create:
+    post:
+      tags: [billing]
+      operationId: createBill
+      summary: Create a sale (cash or credit). Decrements inventory and updates customer credit atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBillInput' }
+      responses:
+        '200':
+          description: Created transaction
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+
+  /transactions:
+    get:
+      tags: [transactions]
+      operationId: listTransactions
+      summary: List recent transactions
+      parameters:
+        - name: customerId
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: type
+          in: query
+          required: false
+          schema: { type: string, enum: [cash, credit] }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50 }
+      responses:
+        '200':
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Transaction' }
+  /transactions/{id}:
+    get:
+      tags: [transactions]
+      operationId: getTransaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Transaction with items
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionDetail' }
+
+  /customers/{id}/payment:
+    post:
+      tags: [payments]
+      operationId: recordCustomerPayment
+      summary: Record a customer payment toward outstanding credit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '200':
+          description: Updated customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+
+  /analytics/summary:
+    get:
+      tags: [analytics]
+      operationId: getAnalyticsSummary
+      summary: Dashboard summary — totals, today/this month, credit vs paid.
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsSummary' }
+  /analytics/sales-trend:
+    get:
+      tags: [analytics]
+      operationId: getSalesTrend
+      summary: Daily sales trend for the past N days
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, default: 30 }
+      responses:
+        '200':
+          description: Trend
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SalesTrendPoint' }
+  /analytics/top-products:
+    get:
+      tags: [analytics]
+      operationId: getTopProducts
+      summary: Top selling products
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 5 }
+      responses:
+        '200':
+          description: Top products
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TopProduct' }
+  /analytics/recent-activity:
+    get:
+      tags: [analytics]
+      operationId: getRecentActivity
+      summary: Recent activity feed (sales + payments)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 10 }
+      responses:
+        '200':
+          description: Activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ActivityItem' }
+  /analytics/top-debtors:
+    get:
+      tags: [analytics]
+      operationId: getTopDebtors
+      summary: Customers with the highest outstanding credit
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 5 }
+      responses:
+        '200':
+          description: Top debtors
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Customer' }
+
+  /portal/lookup:
+    get:
+      tags: [portal]
+      operationId: portalLookup
+      summary: Public customer portal lookup by phone number
+      parameters:
+        - name: phone
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customer ledger
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
 components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — `Bearer <sid>`.
+      schema:
+        type: string
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema:
+        type: string
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
+        status: { type: string }
+      required: [status]
 
+    SuccessEnvelope:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id: { type: string }
+        email: { type: [string, 'null'], format: email }
+        firstName: { type: [string, 'null'] }
+        lastName: { type: [string, 'null'] }
+        profileImageUrl: { type: [string, 'null'] }
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: 'null'
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code: { type: string, minLength: 1 }
+        code_verifier: { type: string, minLength: 1 }
+        redirect_uri: { type: string, minLength: 1, format: uri }
+        state: { type: string, minLength: 1 }
+        nonce: { type: string, minLength: 1 }
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: true
+
+    Product:
+      type: object
+      required: [id, name, price, costPrice, stock, lowStockThreshold, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        sku: { type: [string, 'null'] }
+        category: { type: [string, 'null'] }
+        unit: { type: [string, 'null'] }
+        price: { type: number }
+        costPrice: { type: number }
+        stock: { type: integer }
+        lowStockThreshold: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      required: [name, price, costPrice, stock]
+      properties:
+        name: { type: string, minLength: 1 }
+        sku: { type: [string, 'null'] }
+        category: { type: [string, 'null'] }
+        unit: { type: [string, 'null'] }
+        price: { type: number, minimum: 0 }
+        costPrice: { type: number, minimum: 0 }
+        stock: { type: integer, minimum: 0 }
+        lowStockThreshold: { type: integer, minimum: 0, default: 5 }
+
+    Customer:
+      type: object
+      required: [id, name, phone, totalCredit, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        totalCredit: { type: number }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CustomerInput:
+      type: object
+      required: [name, phone]
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string, minLength: 1 }
+        email: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+    CustomerDetail:
+      type: object
+      required: [customer, transactions, payments]
+      properties:
+        customer: { $ref: '#/components/schemas/Customer' }
+        transactions:
+          type: array
+          items: { $ref: '#/components/schemas/Transaction' }
+        payments:
+          type: array
+          items: { $ref: '#/components/schemas/Payment' }
+
+    BillItemInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: integer }
+        quantity: { type: integer, minimum: 1 }
+    CreateBillInput:
+      type: object
+      required: [items, type]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/BillItemInput' }
+        type: { type: string, enum: [cash, credit] }
+        customerId: { type: [integer, 'null'] }
+        discount: { type: number, default: 0, minimum: 0 }
+
+    TransactionItem:
+      type: object
+      required: [id, productId, productName, quantity, unitPrice, lineTotal]
+      properties:
+        id: { type: integer }
+        productId: { type: integer }
+        productName: { type: string }
+        quantity: { type: integer }
+        unitPrice: { type: number }
+        lineTotal: { type: number }
+    Transaction:
+      type: object
+      required: [id, type, totalAmount, discount, subtotal, createdAt]
+      properties:
+        id: { type: integer }
+        customerId: { type: [integer, 'null'] }
+        customerName: { type: [string, 'null'] }
+        type: { type: string, enum: [cash, credit] }
+        subtotal: { type: number }
+        discount: { type: number }
+        totalAmount: { type: number }
+        itemsCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+    TransactionDetail:
+      type: object
+      required: [transaction, items]
+      properties:
+        transaction: { $ref: '#/components/schemas/Transaction' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TransactionItem' }
+
+    PaymentInput:
+      type: object
+      required: [amount]
+      properties:
+        amount: { type: number, exclusiveMinimum: 0 }
+        note: { type: [string, 'null'] }
+    Payment:
+      type: object
+      required: [id, customerId, amount, createdAt]
+      properties:
+        id: { type: integer }
+        customerId: { type: integer }
+        amount: { type: number }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+
+    AnalyticsSummary:
+      type: object
+      required:
+        - todaySales
+        - todayProfit
+        - todayTransactions
+        - monthSales
+        - monthProfit
+        - monthTransactions
+        - totalProducts
+        - totalCustomers
+        - totalCreditOutstanding
+        - lowStockCount
+        - cashSalesMonth
+        - creditSalesMonth
+      properties:
+        todaySales: { type: number }
+        todayProfit: { type: number }
+        todayTransactions: { type: integer }
+        monthSales: { type: number }
+        monthProfit: { type: number }
+        monthTransactions: { type: integer }
+        totalProducts: { type: integer }
+        totalCustomers: { type: integer }
+        totalCreditOutstanding: { type: number }
+        lowStockCount: { type: integer }
+        cashSalesMonth: { type: number }
+        creditSalesMonth: { type: number }
+
+    SalesTrendPoint:
+      type: object
+      required: [date, sales, profit, transactions]
+      properties:
+        date: { type: string }
+        sales: { type: number }
+        profit: { type: number }
+        transactions: { type: integer }
+
+    TopProduct:
+      type: object
+      required: [productId, name, unitsSold, revenue]
+      properties:
+        productId: { type: integer }
+        name: { type: string }
+        unitsSold: { type: integer }
+        revenue: { type: number }
+
+    ActivityItem:
+      type: object
+      required: [id, kind, label, amount, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [sale, payment] }
+        label: { type: string }
+        sublabel: { type: [string, 'null'] }
+        amount: { type: number }
+        createdAt: { type: string, format: date-time }

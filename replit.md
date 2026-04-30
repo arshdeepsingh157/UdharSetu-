@@ -1,27 +1,54 @@
-# Workspace
+# UdharSetu
 
-## Overview
-
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+Retail billing & udhaar (credit) management web app for small Indian shopkeepers.
 
 ## Stack
 
-- **Monorepo tool**: pnpm workspaces
-- **Node.js version**: 24
-- **Package manager**: pnpm
-- **TypeScript version**: 5.9
-- **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+- **Monorepo**: pnpm workspaces
+- **Frontend**: React + Vite (`artifacts/udharsetu`)
+- **Backend**: Express + TypeScript (`artifacts/api-server`)
+- **Database**: PostgreSQL via Drizzle ORM (`lib/db`)
+- **API contract**: OpenAPI spec (`lib/api-spec`) → Orval-generated React Query hooks (`lib/api-client-react`) and Zod schemas (`lib/api-zod`)
+- **Auth**: Replit Auth (OIDC) via `lib/replit-auth-web` and `artifacts/api-server/src/{lib,middlewares,routes}/auth*`
+- **UI**: shadcn/ui, Tailwind, Recharts, sonner toasts, lucide-react icons, next-themes
 
-## Key Commands
+## Routes
 
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- `pnpm --filter @workspace/api-server run dev` — run API server locally
+Public:
+- `/login` — sign-in landing page
+- `/portal` — customer-facing balance/ledger lookup by phone (no auth)
 
-See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+Protected (shopkeeper):
+- `/` — dashboard with KPIs, sales trend, top products, top debtors
+- `/billing` — POS (cash/credit) with cart, customer selector
+- `/inventory` — products CRUD, low-stock badges
+- `/customers` — customers list
+- `/customers/:id` — customer ledger + record payment
+
+## API endpoints (under `/api`)
+
+Auth: `/auth/user`, `/login`, `/callback`, `/logout`, `/mobile-auth/*`
+Products: `GET/POST/PUT/DELETE /products`
+Customers: `GET/POST/PUT/DELETE /customers`, `POST /customers/:id/payment`
+Billing: `POST /billing/create` (atomic — decrements stock, updates totalCredit)
+Transactions: `GET /transactions`, `GET /transactions/:id`
+Analytics: `/analytics/{summary,sales-trend,top-products,recent-activity,top-debtors}`
+Portal (public): `GET /portal/lookup?phone=...`
+
+## DB tables
+
+- `users`, `sessions` — auth (mandatory for Replit Auth)
+- `products`, `customers`, `transactions`, `transaction_items`, `payments`
+
+## Conventions
+
+- Currency: ₹ (INR), formatted with `en-IN` locale via `src/lib/format.ts`.
+- All numeric DB columns use Drizzle `numeric` (string at the boundary) — converted to JSON numbers in `artifacts/api-server/src/lib/serializers.ts`.
+- Frontend imports API hooks/types only from `@workspace/api-client-react`.
+- Auth hook: `useAuth()` from `@workspace/replit-auth-web` (UI never says "Replit").
+
+## Common commands
+
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate hooks/schemas after spec changes
+- `pnpm --filter @workspace/db run push --force` — push schema changes to the DB
+- `pnpm run typecheck` — full project typecheck

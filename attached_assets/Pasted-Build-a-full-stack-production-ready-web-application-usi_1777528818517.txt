@@ -1,0 +1,201 @@
+Build a full-stack production-ready web application using the MERN stack (MongoDB, Express.js, React.js, Node.js) named "UdharSetu – Retail Billing & Credit Management System".
+
+The platform should digitize small retail shop operations including billing, inventory management, and credit (udhaar) tracking with a professional UI and scalable backend architecture.
+
+========================
+🚀 CORE REQUIREMENTS
+========================
+
+1. Tech Stack:
+- Frontend: React.js (with Hooks, functional components, Context API or Redux Toolkit)
+- Styling: Tailwind CSS (modern, responsive UI)
+- Backend: Node.js + Express.js
+- Database: MongoDB (with Mongoose ODM)
+- Authentication: JWT + bcrypt
+- API: RESTful architecture
+- Deployment ready (frontend + backend separation)
+
+========================
+👥 USER ROLES
+========================
+
+1. Shopkeeper (Admin)
+- Full access dashboard
+- Manage products, billing, inventory, customers, analytics
+
+2. Customer
+- Login portal
+- View credit history, transactions, pending dues
+
+========================
+📦 CORE MODULES
+========================
+
+1. 🔐 Authentication System
+- Register/Login for Shopkeeper
+- Secure JWT-based authentication
+- Role-based access control (RBAC)
+
+2. 🧾 Billing (POS System)
+- Search products dynamically
+- Add to cart system
+- Generate invoice (cash / credit)
+- Auto calculation of total
+- Store transaction history
+
+3. 📦 Inventory Management
+- Add/Edit/Delete products
+- Track stock in real-time
+- Auto decrement stock on sale
+- Low stock alerts
+
+4. 👥 Customer & Credit (Udhaar) System
+- Add customers with phone number
+- Assign credit transactions
+- Track pending balance
+- Partial/full payment updates
+- Ledger system (history of credit)
+
+5. 📊 Analytics Dashboard
+- Daily / Monthly profit reports
+- Sales trends
+- Credit vs Paid stats
+- Inventory insights (top-selling products)
+
+6. 🌐 Customer Portal
+- Login using mobile/email
+- View:
+  - Transaction history
+  - Pending dues
+  - Payment timeline
+- Read-only secure interface
+
+========================
+🧠 ADVANCED FEATURES (IMPORTANT)
+========================
+
+- Atomic Transactions:
+  Ensure that when a sale happens:
+    → inventory updates
+    → customer credit updates
+  (use MongoDB transactions or safe logic)
+
+- Search Optimization:
+  Fast search for products & customers
+
+- Responsive UI:
+  Mobile-first design (important for shopkeepers)
+
+- Error Handling:
+  Global error middleware in backend
+
+- API Security:
+  - JWT middleware
+  - Input validation (Joi or express-validator)
+
+========================
+🗂️ PROJECT STRUCTURE
+========================
+
+/client (React frontend)
+/server (Node backend)
+
+Backend Structure:
+- models/
+- routes/
+- controllers/
+- middleware/
+- config/
+
+Frontend Structure:
+- components/
+- pages/
+- services/api.js
+- context/ or redux/
+
+========================
+📊 DATABASE SCHEMA (IMPORTANT)
+========================
+
+1. User
+- name
+- email
+- password
+- role (admin/customer)
+
+2. Product
+- name
+- price
+- costPrice
+- stock
+- category
+
+3. Customer
+- name
+- phone
+- totalCredit
+- transactions[]
+
+4. Transaction
+- products[]
+- totalAmount
+- type (cash/credit)
+- customerId
+- date
+
+========================
+🎨 UI/UX DESIGN REQUIREMENTS
+========================
+
+- Clean, modern dashboard (like SaaS apps)
+- Sidebar navigation
+- Cards for analytics
+- Tables for transactions
+- Smooth animations
+- Professional color palette:
+  - Dark + light mode
+  - Primary: Green/Blue tones
+
+========================
+⚙️ API ENDPOINTS (EXAMPLES)
+========================
+
+Auth:
+POST /api/auth/register
+POST /api/auth/login
+
+Products:
+GET /api/products
+POST /api/products
+PUT /api/products/:id
+DELETE /api/products/:id
+
+Billing:
+POST /api/billing/create
+
+Customers:
+GET /api/customers
+POST /api/customers
+PUT /api/customers/payment
+
+Analytics:
+GET /api/analytics/summary
+
+========================
+🚀 DEPLOYMENT READY
+========================
+
+- Use environment variables
+- Backend ready for Render
+- Frontend ready for Vercel
+- CORS properly configured
+
+========================
+🎯 FINAL OUTPUT EXPECTATION
+========================
+
+- Fully working MERN app
+- Clean, scalable code
+- Industry-standard folder structure
+- Proper comments
+- Ready for production deployment

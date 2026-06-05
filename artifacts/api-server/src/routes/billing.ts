@@ -6,7 +6,7 @@ import {
   transactionsTable,
   transactionItemsTable,
 } from "@workspace/db";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { CreateBillBody } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { num, serializeTransaction } from "../lib/serializers";
@@ -19,7 +19,7 @@ router.post("/billing/create", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid input" });
     return;
   }
-  const { items, type, customerId, discount } = parsed.data;
+  const { items, type, paymentMethod, customerId, discount } = parsed.data;
   const discountAmt = discount ?? 0;
 
   if (type === "credit" && !customerId) {
@@ -76,20 +76,89 @@ router.post("/billing/create", requireAuth, async (req, res) => {
         validatedCustomerId = c.id;
       }
 
-      const [transaction] = await tx
-        .insert(transactionsTable)
-        .values({
-          customerId: validatedCustomerId,
-          type,
-          subtotal: String(subtotal),
-          discount: String(discountAmt),
-          totalAmount: String(total),
-        })
-        .returning();
+      let transaction: typeof transactionsTable.$inferSelect;
+      let totalItemsCount = itemRows.length;
 
-      await tx
-        .insert(transactionItemsTable)
-        .values(itemRows.map((r) => ({ ...r, transactionId: transaction.id })));
+      if (type === "credit" && validatedCustomerId != null) {
+        // Find existing open credit transaction for this customer
+        const [openTx] = await tx
+          .select()
+          .from(transactionsTable)
+          .where(
+            and(
+              eq(transactionsTable.customerId, validatedCustomerId),
+              eq(transactionsTable.type, "credit"),
+              eq(transactionsTable.status, "open"),
+            ),
+          )
+          .orderBy(desc(transactionsTable.createdAt))
+          .limit(1);
+
+        if (openTx) {
+          // Append items to existing open transaction, update totals
+          await tx
+            .insert(transactionItemsTable)
+            .values(itemRows.map((r) => ({ ...r, transactionId: openTx.id })));
+
+          const newSubtotal = num(openTx.subtotal) + subtotal;
+          const newDiscount = num(openTx.discount) + discountAmt;
+          const newTotal = Math.max(0, newSubtotal - newDiscount);
+
+          const [updated] = await tx
+            .update(transactionsTable)
+            .set({
+              subtotal: String(newSubtotal),
+              discount: String(newDiscount),
+              totalAmount: String(newTotal),
+            })
+            .where(eq(transactionsTable.id, openTx.id))
+            .returning();
+          transaction = updated;
+
+          // Count all items now in this transaction
+          const countResult = await tx
+            .select({ cnt: sql<number>`count(*)::int` })
+            .from(transactionItemsTable)
+            .where(eq(transactionItemsTable.transactionId, openTx.id));
+          totalItemsCount = Number(countResult[0]?.cnt ?? 0);
+        } else {
+          // Create new open credit transaction
+          const [newTx] = await tx
+            .insert(transactionsTable)
+            .values({
+              customerId: validatedCustomerId,
+              type,
+              paymentMethod: null,
+              status: "open",
+              subtotal: String(subtotal),
+              discount: String(discountAmt),
+              totalAmount: String(total),
+            })
+            .returning();
+          transaction = newTx;
+          await tx
+            .insert(transactionItemsTable)
+            .values(itemRows.map((r) => ({ ...r, transactionId: newTx.id })));
+        }
+      } else {
+        // Cash transaction — always new, always closed
+        const [newTx] = await tx
+          .insert(transactionsTable)
+          .values({
+            customerId: validatedCustomerId,
+            type,
+            paymentMethod: type === "cash" ? (paymentMethod ?? "cash") : null,
+            status: "closed",
+            subtotal: String(subtotal),
+            discount: String(discountAmt),
+            totalAmount: String(total),
+          })
+          .returning();
+        transaction = newTx;
+        await tx
+          .insert(transactionItemsTable)
+          .values(itemRows.map((r) => ({ ...r, transactionId: newTx.id })));
+      }
 
       for (const item of items) {
         await tx
@@ -120,7 +189,7 @@ router.post("/billing/create", requireAuth, async (req, res) => {
         customerName = c?.name ?? null;
       }
 
-      return { transaction, customerName, itemsCount: itemRows.length };
+      return { transaction, customerName, itemsCount: totalItemsCount };
     });
 
     res.json(

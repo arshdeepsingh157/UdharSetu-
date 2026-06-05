@@ -6,8 +6,7 @@ import {
   customersTable,
   paymentsTable,
 } from "@workspace/db";
-import { and, desc, eq, sql } from "drizzle-orm";
-import {
+import { and, desc, eq, sql } from "drizzle-orm";import {
   ListTransactionsQueryParams,
   GetTransactionParams,
   RecordCustomerPaymentParams,
@@ -101,7 +100,7 @@ router.post("/customers/:id/payment", requireAuth, async (req, res) => {
     return;
   }
   const id = params.data.id;
-  const { amount, note } = body.data;
+  const { amount, method, note } = body.data;
 
   try {
     const result = await db.transaction(async (tx) => {
@@ -114,6 +113,7 @@ router.post("/customers/:id/payment", requireAuth, async (req, res) => {
       await tx.insert(paymentsTable).values({
         customerId: id,
         amount: String(amount),
+        method: method ?? "cash",
         note: note ?? null,
       });
 
@@ -125,6 +125,20 @@ router.post("/customers/:id/payment", requireAuth, async (req, res) => {
         })
         .where(eq(customersTable.id, id))
         .returning();
+
+      // If credit is now zero, close all open transactions for this customer
+      if (Number(updated.totalCredit) <= 0) {
+        await tx
+          .update(transactionsTable)
+          .set({ status: "closed" })
+          .where(
+            and(
+              eq(transactionsTable.customerId, id),
+              eq(transactionsTable.status, "open"),
+            ),
+          );
+      }
+
       return updated;
     });
 

@@ -115,6 +115,15 @@ export interface CustomerInput {
   notes?: string | null;
 }
 
+export interface TransactionItem {
+  id: number;
+  productId: number;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
 export type TransactionType =
   (typeof TransactionType)[keyof typeof TransactionType];
 
@@ -130,10 +139,14 @@ export interface Transaction {
   /** @nullable */
   customerName?: string | null;
   type: TransactionType;
+  status: "open" | "closed";
+  /** @nullable */
+  paymentMethod?: "cash" | "upi" | "card" | null;
   subtotal: number;
   discount: number;
   totalAmount: number;
   itemsCount?: number;
+  items?: TransactionItem[];
   createdAt: string;
 }
 
@@ -141,6 +154,20 @@ export interface Payment {
   id: number;
   customerId: number;
   amount: number;
+  method: "cash" | "upi" | "card";
+  /** @nullable */
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface ReturnItem {
+  id: number;
+  customerId: number;
+  productId: number;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
   /** @nullable */
   note?: string | null;
   createdAt: string;
@@ -150,6 +177,20 @@ export interface CustomerDetail {
   customer: Customer;
   transactions: Transaction[];
   payments: Payment[];
+  returns?: ReturnItem[];
+}
+
+export interface ReturnItemInput {
+  productId: number;
+  /** @minimum 1 */
+  quantity: number;
+  unitPrice?: number;
+}
+
+export interface ReturnItemsInput {
+  /** @minItems 1 */
+  items: ReturnItemInput[];
+  note?: string;
 }
 
 export interface BillItemInput {
@@ -171,18 +212,11 @@ export interface CreateBillInput {
   items: BillItemInput[];
   type: CreateBillInputType;
   /** @nullable */
+  paymentMethod?: "cash" | "upi" | "card" | null;
+  /** @nullable */
   customerId?: number | null;
   /** @minimum 0 */
   discount?: number;
-}
-
-export interface TransactionItem {
-  id: number;
-  productId: number;
-  productName: string;
-  quantity: number;
-  unitPrice: number;
-  lineTotal: number;
 }
 
 export interface TransactionDetail {
@@ -193,6 +227,7 @@ export interface TransactionDetail {
 export interface PaymentInput {
   /** @exclusiveMinimum 0 */
   amount: number;
+  method?: "cash" | "upi" | "card";
   /** @nullable */
   note?: string | null;
 }
@@ -210,6 +245,9 @@ export interface AnalyticsSummary {
   lowStockCount: number;
   cashSalesMonth: number;
   creditSalesMonth: number;
+  cashByMethodMonth: number;
+  upiSalesMonth: number;
+  cardSalesMonth: number;
 }
 
 export interface SalesTrendPoint {
@@ -262,6 +300,7 @@ export type HandleBrowserLoginCallbackParams = {
 export type ListProductsParams = {
   q?: string;
   lowStock?: boolean;
+  category?: string;
 };
 
 export type ListCustomersParams = {
@@ -284,6 +323,8 @@ export const ListTransactionsType = {
 
 export type GetSalesTrendParams = {
   days?: number;
+  from?: string;
+  to?: string;
 };
 
 export type GetTopProductsParams = {
@@ -300,4 +341,54 @@ export type GetTopDebtorsParams = {
 
 export type PortalLookupParams = {
   phone: string;
+};
+
+export interface PortalPayInput {
+  phone: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  method: "upi" | "card";
+}
+
+export interface PortalPayResult {
+  customer: {
+    id: number;
+    name: string;
+    phone: string;
+    totalCredit: number;
+  };
+  paid: number;
+  method: "upi" | "card";
+}
+
+export interface StockAdjustInput {
+  delta: number;
+  reason?: string;
+}
+
+export interface StockAdjustResult {
+  id: number;
+  stock: number;
+  adjustmentId: number;
+}
+
+export type AdjustStockParams = {
+  id: number;
+};
+
+export interface DaySummary {
+  date: string;
+  totalSales: number;
+  totalProfit: number;
+  transactionCount: number;
+  cashSales: number;
+  upiSales: number;
+  cardSales: number;
+  creditSales: number;
+  paymentsReceived: number;
+  newCreditGiven: number;
+}
+
+export type GetDaySummaryParams = {
+  date?: string;
 };

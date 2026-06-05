@@ -7,12 +7,13 @@ import {
   transactionItemsTable,
   paymentsTable,
 } from "@workspace/db";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import {
   GetSalesTrendQueryParams,
   GetTopProductsQueryParams,
   GetRecentActivityQueryParams,
   GetTopDebtorsQueryParams,
+  GetDaySummaryQueryParams,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { num, serializeCustomer } from "../lib/serializers";
@@ -83,6 +84,43 @@ router.get("/analytics/summary", requireAuth, async (_req, res) => {
       ),
     );
 
+  const [cashByMethodMonth] = await db
+    .select({
+      total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)`,
+    })
+    .from(transactionsTable)
+    .where(
+      and(
+        gte(transactionsTable.createdAt, monthStart),
+        eq(transactionsTable.type, "cash"),
+        sql`${transactionsTable.paymentMethod} = 'cash' OR ${transactionsTable.paymentMethod} IS NULL`,
+      ),
+    );
+
+  const [upiMonth] = await db
+    .select({
+      total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)`,
+    })
+    .from(transactionsTable)
+    .where(
+      and(
+        gte(transactionsTable.createdAt, monthStart),
+        eq(transactionsTable.paymentMethod, "upi"),
+      ),
+    );
+
+  const [cardMonth] = await db
+    .select({
+      total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)`,
+    })
+    .from(transactionsTable)
+    .where(
+      and(
+        gte(transactionsTable.createdAt, monthStart),
+        eq(transactionsTable.paymentMethod, "card"),
+      ),
+    );
+
   const [creditMonth] = await db
     .select({
       total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)`,
@@ -126,16 +164,37 @@ router.get("/analytics/summary", requireAuth, async (_req, res) => {
     lowStockCount: Number(lowStock.c) || 0,
     cashSalesMonth: num(cashMonth.total),
     creditSalesMonth: num(creditMonth.total),
+    cashByMethodMonth: num(cashByMethodMonth.total),
+    upiSalesMonth: num(upiMonth.total),
+    cardSalesMonth: num(cardMonth.total),
   });
 });
 
 router.get("/analytics/sales-trend", requireAuth, async (req, res) => {
   const parsed = GetSalesTrendQueryParams.safeParse(req.query);
   const days = parsed.success ? parsed.data.days ?? 30 : 30;
+  const fromStr = parsed.success ? parsed.data.from : undefined;
+  const toStr = parsed.success ? parsed.data.to : undefined;
 
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-  since.setDate(since.getDate() - (days - 1));
+  let since: Date;
+  let until: Date;
+
+  if (fromStr) {
+    since = new Date(fromStr);
+    since.setHours(0, 0, 0, 0);
+  } else {
+    since = new Date();
+    since.setHours(0, 0, 0, 0);
+    since.setDate(since.getDate() - (days - 1));
+  }
+
+  if (toStr) {
+    until = new Date(toStr);
+    until.setHours(23, 59, 59, 999);
+  } else {
+    until = new Date();
+    until.setHours(23, 59, 59, 999);
+  }
 
   const rows = await db
     .select({
@@ -144,7 +203,7 @@ router.get("/analytics/sales-trend", requireAuth, async (req, res) => {
       transactions: sql<number>`COUNT(${transactionsTable.id})::int`,
     })
     .from(transactionsTable)
-    .where(gte(transactionsTable.createdAt, since))
+    .where(and(gte(transactionsTable.createdAt, since), lte(transactionsTable.createdAt, until)))
     .groupBy(sql`DATE_TRUNC('day', ${transactionsTable.createdAt})`)
     .orderBy(sql`DATE_TRUNC('day', ${transactionsTable.createdAt})`);
 
@@ -158,7 +217,7 @@ router.get("/analytics/sales-trend", requireAuth, async (req, res) => {
       transactionsTable,
       eq(transactionItemsTable.transactionId, transactionsTable.id),
     )
-    .where(gte(transactionsTable.createdAt, since))
+    .where(and(gte(transactionsTable.createdAt, since), lte(transactionsTable.createdAt, until)))
     .groupBy(sql`DATE_TRUNC('day', ${transactionsTable.createdAt})`);
 
   const profitMap = new Map(profitRows.map((r) => [r.date, num(r.profit)]));
@@ -177,7 +236,10 @@ router.get("/analytics/sales-trend", requireAuth, async (req, res) => {
 
   const out: { date: string; sales: number; profit: number; transactions: number }[] = [];
   const cursor = new Date(since);
-  for (let i = 0; i < days; i++) {
+  cursor.setHours(0, 0, 0, 0);
+  const endDate = new Date(until);
+  endDate.setHours(0, 0, 0, 0);
+  while (cursor <= endDate) {
     const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
     out.push(byDate.get(key) ?? { date: key, sales: 0, profit: 0, transactions: 0 });
     cursor.setDate(cursor.getDate() + 1);
@@ -296,6 +358,87 @@ router.get("/analytics/top-debtors", requireAuth, async (req, res) => {
     .orderBy(desc(customersTable.totalCredit))
     .limit(limit);
   res.json(rows.map(serializeCustomer));
+});
+
+router.get("/analytics/day-summary", requireAuth, async (req, res) => {
+  const parsed = GetDaySummaryQueryParams.safeParse(req.query);
+  const dateStr = parsed.success && parsed.data.date ? parsed.data.date : new Date().toISOString().slice(0, 10);
+
+  const dayStart = new Date(dateStr);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dateStr);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const [salesAgg] = await db
+    .select({
+      total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)`,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(transactionsTable)
+    .where(and(gte(transactionsTable.createdAt, dayStart), lte(transactionsTable.createdAt, dayEnd)));
+
+  const [profitAgg] = await db
+    .select({
+      profit: sql<string>`COALESCE(SUM(${transactionItemsTable.lineTotal} - (${transactionItemsTable.costPrice} * ${transactionItemsTable.quantity})), 0)`,
+    })
+    .from(transactionItemsTable)
+    .innerJoin(transactionsTable, eq(transactionItemsTable.transactionId, transactionsTable.id))
+    .where(and(gte(transactionsTable.createdAt, dayStart), lte(transactionsTable.createdAt, dayEnd)));
+
+  const [cashSalesAgg] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)` })
+    .from(transactionsTable)
+    .where(and(
+      gte(transactionsTable.createdAt, dayStart),
+      lte(transactionsTable.createdAt, dayEnd),
+      eq(transactionsTable.type, "cash"),
+      sql`(${transactionsTable.paymentMethod} = 'cash' OR ${transactionsTable.paymentMethod} IS NULL)`,
+    ));
+
+  const [upiSalesAgg] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)` })
+    .from(transactionsTable)
+    .where(and(
+      gte(transactionsTable.createdAt, dayStart),
+      lte(transactionsTable.createdAt, dayEnd),
+      eq(transactionsTable.paymentMethod, "upi"),
+    ));
+
+  const [cardSalesAgg] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)` })
+    .from(transactionsTable)
+    .where(and(
+      gte(transactionsTable.createdAt, dayStart),
+      lte(transactionsTable.createdAt, dayEnd),
+      eq(transactionsTable.paymentMethod, "card"),
+    ));
+
+  const [creditAgg] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${transactionsTable.totalAmount}), 0)` })
+    .from(transactionsTable)
+    .where(and(
+      gte(transactionsTable.createdAt, dayStart),
+      lte(transactionsTable.createdAt, dayEnd),
+      eq(transactionsTable.type, "credit"),
+    ));
+
+  const [paymentsAgg] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${paymentsTable.amount}), 0)` })
+    .from(paymentsTable)
+    .where(and(gte(paymentsTable.createdAt, dayStart), lte(paymentsTable.createdAt, dayEnd)));
+
+  res.json({
+    date: dateStr,
+    totalSales: num(salesAgg.total),
+    totalProfit: num(profitAgg.profit),
+    transactionCount: Number(salesAgg.count) || 0,
+    cashSales: num(cashSalesAgg.total),
+    upiSales: num(upiSalesAgg.total),
+    cardSales: num(cardSalesAgg.total),
+    creditSales: num(creditAgg.total),
+    paymentsReceived: num(paymentsAgg.total),
+    newCreditGiven: num(creditAgg.total),
+  });
 });
 
 export default router;

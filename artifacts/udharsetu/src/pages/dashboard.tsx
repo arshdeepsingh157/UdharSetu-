@@ -1,9 +1,11 @@
+import { useState } from "react";
 import {
   useGetAnalyticsSummary,
   useGetSalesTrend,
   useGetTopProducts,
   useGetRecentActivity,
   useGetTopDebtors,
+  useGetDaySummary,
 } from "@workspace/api-client-react";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -31,21 +33,44 @@ import {
 import {
   ArrowDownToLine,
   ArrowUpToLine,
+  Banknote,
+  CalendarRange,
   CreditCard,
   IndianRupee,
   Package,
+  Smartphone,
   TrendingUp,
   Users,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
 
 export default function Dashboard() {
+  const [showDaySummary, setShowDaySummary] = useState(false);
+  const [trendFrom, setTrendFrom] = useState("");
+  const [trendTo, setTrendTo] = useState("");
+
   const { data: summary, isLoading: isLoadingSummary } = useGetAnalyticsSummary();
-  const { data: trend, isLoading: isLoadingTrend } = useGetSalesTrend();
+  const { data: trend, isLoading: isLoadingTrend } = useGetSalesTrend(
+    trendFrom && trendTo ? { from: trendFrom, to: trendTo } : undefined
+  );
   const { data: topProducts, isLoading: isLoadingProducts } = useGetTopProducts();
   const { data: activity, isLoading: isLoadingActivity } = useGetRecentActivity();
   const { data: debtors, isLoading: isLoadingDebtors } = useGetTopDebtors();
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const { data: daySummary } = useGetDaySummary(
+    { date: todayStr },
+    { query: { enabled: showDaySummary } }
+  );
 
   if (isLoadingSummary) {
     return (
@@ -90,14 +115,19 @@ export default function Dashboard() {
   }
 
   const pieData = [
-    { name: "Cash", value: summary?.cashSalesMonth || 0, color: "hsl(var(--primary))" },
-    { name: "Credit", value: summary?.creditSalesMonth || 0, color: "hsl(var(--secondary))" },
+    { name: "Cash", value: summary?.cashByMethodMonth || 0, color: "#22c55e" },
+    { name: "UPI", value: summary?.upiSalesMonth || 0, color: "#3b82f6" },
+    { name: "Card", value: summary?.cardSalesMonth || 0, color: "#8b5cf6" },
+    { name: "Credit (Udhaar)", value: summary?.creditSalesMonth || 0, color: "#ef4444" },
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+        <Button variant="outline" size="sm" onClick={() => setShowDaySummary(true)}>
+          <CalendarRange className="mr-2 h-4 w-4" /> Day End Summary
+        </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -149,11 +179,68 @@ export default function Dashboard() {
         </Card>
       </div>
 
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Cash Payments</CardTitle>
+            <Banknote className="h-4 w-4 text-green-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(summary?.cashByMethodMonth || 0)}</div>
+            <p className="text-xs text-muted-foreground mt-1">Physical cash this month</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">UPI Payments</CardTitle>
+            <Smartphone className="h-4 w-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(summary?.upiSalesMonth || 0)}</div>
+            <p className="text-xs text-muted-foreground mt-1">UPI transfers this month</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Card Payments</CardTitle>
+            <CreditCard className="h-4 w-4 text-purple-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(summary?.cardSalesMonth || 0)}</div>
+            <p className="text-xs text-muted-foreground mt-1">Card payments this month</p>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="col-span-full lg:col-span-4">
           <CardHeader>
-            <CardTitle>Sales Trend</CardTitle>
-            <CardDescription>Sales and profit over the last 30 days</CardDescription>
+            <div className="flex items-start justify-between flex-wrap gap-2">
+              <div>
+                <CardTitle>Sales Trend</CardTitle>
+                <CardDescription>Sales and profit over selected period</CardDescription>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Input
+                  type="date"
+                  value={trendFrom}
+                  onChange={(e) => setTrendFrom(e.target.value)}
+                  className="h-8 text-xs w-36"
+                />
+                <span className="text-muted-foreground text-xs">to</span>
+                <Input
+                  type="date"
+                  value={trendTo}
+                  onChange={(e) => setTrendTo(e.target.value)}
+                  className="h-8 text-xs w-36"
+                />
+                {(trendFrom || trendTo) && (
+                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => { setTrendFrom(""); setTrendTo(""); }}>
+                    Reset
+                  </Button>
+                )}
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="pl-0">
             {isLoadingTrend ? (
@@ -227,8 +314,8 @@ export default function Dashboard() {
 
         <Card className="col-span-full lg:col-span-3">
           <CardHeader>
-            <CardTitle>Cash vs Credit (Monthly)</CardTitle>
-            <CardDescription>Revenue split for the current month</CardDescription>
+            <CardTitle>Payment Methods (Monthly)</CardTitle>
+            <CardDescription>Revenue breakdown by payment method</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px] w-full">
@@ -373,6 +460,60 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Day End Summary Dialog */}
+      <Dialog open={showDaySummary} onOpenChange={setShowDaySummary}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarRange className="h-5 w-5 text-primary" />
+              Day End Summary — {todayStr}
+            </DialogTitle>
+          </DialogHeader>
+          {!daySummary ? (
+            <div className="space-y-3 py-4">
+              {[...Array(6)].map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
+            </div>
+          ) : (
+            <div className="py-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">Total Sales</p>
+                  <p className="text-lg font-bold">{formatCurrency(daySummary.totalSales)}</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">Total Profit</p>
+                  <p className="text-lg font-bold text-green-600">{formatCurrency(daySummary.totalProfit)}</p>
+                </div>
+                <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">Cash Sales</p>
+                  <p className="text-base font-semibold">{formatCurrency(daySummary.cashSales)}</p>
+                </div>
+                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">UPI Sales</p>
+                  <p className="text-base font-semibold">{formatCurrency(daySummary.upiSales)}</p>
+                </div>
+                <div className="bg-purple-50 dark:bg-purple-950/30 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">Card Sales</p>
+                  <p className="text-base font-semibold">{formatCurrency(daySummary.cardSales)}</p>
+                </div>
+                <div className="bg-red-50 dark:bg-red-950/30 rounded-lg p-3 text-center">
+                  <p className="text-xs text-muted-foreground">Credit Given</p>
+                  <p className="text-base font-semibold text-destructive">{formatCurrency(daySummary.creditSales)}</p>
+                </div>
+              </div>
+              <div className="border-t pt-3 flex justify-between text-sm">
+                <span className="text-muted-foreground">Payments Received</span>
+                <span className="font-semibold text-green-600">{formatCurrency(daySummary.paymentsReceived)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Transactions</span>
+                <span className="font-semibold">{daySummary.transactionCount}</span>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type {
   DbTransaction,
   DbTransactionItem,
   DbPayment,
+  DbReturn,
 } from "@workspace/db";
 
 export function num(v: string | number | null | undefined): number {
@@ -49,6 +50,8 @@ export function serializeTransaction(
     customerId: t.customerId,
     customerName: opts.customerName ?? null,
     type: t.type as "cash" | "credit",
+    status: (t.status ?? "closed") as "open" | "closed",
+    paymentMethod: (t.paymentMethod ?? null) as "cash" | "upi" | "card" | null,
     subtotal: num(t.subtotal),
     discount: num(t.discount),
     totalAmount: num(t.totalAmount),
@@ -57,14 +60,28 @@ export function serializeTransaction(
   };
 }
 
-export function serializeTransactionItem(i: DbTransactionItem) {
+export function serializeTransactionItem(item: DbTransactionItem) {
   return {
-    id: i.id,
-    productId: i.productId,
-    productName: i.productName,
-    quantity: i.quantity,
-    unitPrice: num(i.unitPrice),
-    lineTotal: num(i.lineTotal),
+    id: item.id,
+    productId: item.productId,
+    productName: item.productName,
+    quantity: item.quantity,
+    unitPrice: num(item.unitPrice),
+    lineTotal: num(item.lineTotal),
+  };
+}
+
+export function serializeReturnItem(r: DbReturn) {
+  return {
+    id: r.id,
+    customerId: r.customerId,
+    productId: r.productId,
+    productName: r.productName,
+    quantity: r.quantity,
+    unitPrice: num(r.unitPrice),
+    lineTotal: num(r.lineTotal),
+    note: r.note,
+    createdAt: r.createdAt.toISOString(),
   };
 }
 
@@ -73,6 +90,7 @@ export function serializePayment(p: DbPayment) {
     id: p.id,
     customerId: p.customerId,
     amount: num(p.amount),
+    method: (p.method ?? "cash") as "cash" | "upi" | "card",
     note: p.note,
     createdAt: p.createdAt.toISOString(),
   };

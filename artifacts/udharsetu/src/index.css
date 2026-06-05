@@ -299,3 +299,26 @@
     inset: -1px;
   }
 }
+
+/* ============================================================
+   PRINT STYLES — receipt dialog
+   ============================================================ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  [data-radix-dialog-content],
+  [data-radix-dialog-content] * {
+    visibility: visible !important;
+  }
+  [data-radix-dialog-content] {
+    position: fixed !important;
+    left: 50% !important;
+    top: 0 !important;
+    transform: translateX(-50%) !important;
+    width: 80mm !important;
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+    padding: 12px !important;
+  }
+}

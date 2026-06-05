@@ -9,7 +9,8 @@ import {
   Menu,
   LogOut,
   Sun,
-  Moon
+  Moon,
+  Zap
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -24,10 +25,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Background3D } from "./background-3d";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/billing", label: "Billing (POS)", icon: ShoppingCart },
+  { href: "/walkin", label: "Walk-in Bill", icon: Zap },
   { href: "/inventory", label: "Inventory", icon: Package },
   { href: "/customers", label: "Customers", icon: Users },
 ];
@@ -66,9 +69,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-background/60 backdrop-blur-none flex flex-col relative z-0">
+      <Background3D />
       {/* Top Header */}
-      <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background/80 backdrop-blur-xl px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="-m-2.5 p-2.5 text-muted-foreground lg:hidden">
@@ -83,6 +87,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NavLinks />
           </SheetContent>
         </Sheet>
+
+        {/* Brand in navbar (desktop) */}
+        <Link href="/" className="hidden lg:flex items-center gap-2 mr-4">
+          <span className="text-xl font-bold text-primary">UdharSetu</span>
+        </Link>
 
         <div className="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
           <div className="flex flex-1"></div>
@@ -128,17 +137,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 lg:pt-16 border-r bg-card">
-          <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-card px-6 pb-4">
-            <div className="flex h-16 shrink-0 items-center border-b">
-              <span className="text-2xl font-bold text-primary">UdharSetu</span>
-            </div>
+        <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:pt-16 border-r bg-card">
+          <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-card px-4 pb-4">
             <NavLinks />
           </div>
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 lg:pl-72">
+        <main className="flex-1 lg:pl-64">
           <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
             {children}
           </div>

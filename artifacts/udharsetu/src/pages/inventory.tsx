@@ -6,6 +6,7 @@ import {
   useCreateProduct,
   useUpdateProduct,
   useDeleteProduct,
+  useAdjustStock,
   getListProductsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,9 @@ import {
   AlertCircle,
   Pencil,
   Trash2,
+  BarChart2,
+  Download,
+  ArrowUpDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +52,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 type ProductFormData = {
   name: string;
@@ -82,10 +87,16 @@ export default function Inventory() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const [isAdjustOpen, setIsAdjustOpen] = useState(false);
+  const [adjustingProduct, setAdjustingProduct] = useState<any>(null);
+  const [adjustDelta, setAdjustDelta] = useState<number>(0);
+  const [adjustReason, setAdjustReason] = useState<string>("");
+
   const { data: products, isLoading } = useListProducts({ q: searchQuery });
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
+  const adjustStock = useAdjustStock();
 
   const handleOpenCreate = () => {
     setEditingProduct(null);
@@ -196,13 +207,47 @@ export default function Inventory() {
     );
   };
 
+  const handleOpenAdjust = (product: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setAdjustingProduct(product);
+    setAdjustDelta(0);
+    setAdjustReason("");
+    setIsAdjustOpen(true);
+  };
+
+  const handleAdjustStock = () => {
+    if (!adjustingProduct || adjustDelta === 0) return;
+    adjustStock.mutate(
+      { params: { id: adjustingProduct.id }, data: { delta: adjustDelta, reason: adjustReason || undefined } },
+      {
+        onSuccess: () => {
+          toast({ title: `Stock ${adjustDelta > 0 ? "added" : "removed"} successfully` });
+          setIsAdjustOpen(false);
+          queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+        },
+        onError: (err: any) => {
+          toast({ title: "Error adjusting stock", description: err?.error || "Unknown error", variant: "destructive" });
+        },
+      }
+    );
+  };
+
+  const handleExportCsv = () => {
+    window.open("/api/products/export/csv", "_blank");
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Inventory</h1>
-        <Button onClick={handleOpenCreate}>
-          <Plus className="mr-2 h-4 w-4" /> Add Product
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleExportCsv}>
+            <Download className="mr-2 h-4 w-4" /> Export CSV
+          </Button>
+          <Button onClick={handleOpenCreate}>
+            <Plus className="mr-2 h-4 w-4" /> Add Product
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-center gap-4">
@@ -297,6 +342,9 @@ export default function Inventory() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-500 hover:text-blue-600" onClick={(e) => handleOpenAdjust(product, e)} title="Adjust Stock">
+                          <ArrowUpDown className="h-4 w-4" />
+                        </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); handleOpenEdit(product); }}>
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -329,7 +377,7 @@ export default function Inventory() {
                 id="name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Aashirvaad Ghee 5kg"
+                placeholder="Paint Brush"
               />
             </div>
             <div className="grid gap-2">
@@ -338,7 +386,7 @@ export default function Inventory() {
                 id="sku"
                 value={formData.sku}
                 onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                placeholder="GROC-001"
+                placeholder="PB-001"
               />
             </div>
             <div className="grid gap-2">
@@ -347,7 +395,7 @@ export default function Inventory() {
                 id="category"
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                placeholder="Grocery"
+                placeholder="Paint Supplies"
               />
             </div>
             <div className="grid gap-2">
@@ -391,7 +439,7 @@ export default function Inventory() {
                 id="unit"
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="kg, pcs, box"
+                placeholder="kg, pcs, box,bucket, etc."
               />
             </div>
             <div className="grid gap-2 sm:col-span-2">
@@ -433,6 +481,56 @@ export default function Inventory() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Adjust Stock Dialog */}
+      <Dialog open={isAdjustOpen} onOpenChange={setIsAdjustOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Adjust Stock — {adjustingProduct?.name}</DialogTitle>
+            <DialogDescription>
+              Current stock: <strong>{adjustingProduct?.stock} {adjustingProduct?.unit || 'units'}</strong>.
+              Enter a positive number to add (restock) or negative to reduce (wastage/adjustment).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="delta">Quantity Change</Label>
+              <Input
+                id="delta"
+                type="number"
+                value={adjustDelta || ""}
+                onChange={(e) => setAdjustDelta(Number(e.target.value))}
+                placeholder="+10 to add, -5 to remove"
+              />
+              {adjustDelta !== 0 && (
+                <p className="text-sm text-muted-foreground">
+                  New stock will be: <strong>{Math.max(0, (adjustingProduct?.stock || 0) + adjustDelta)} {adjustingProduct?.unit || 'units'}</strong>
+                </p>
+              )}
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="reason">Reason (optional)</Label>
+              <Textarea
+                id="reason"
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder="Restock from supplier, wastage, damage..."
+                rows={2}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAdjustOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleAdjustStock}
+              disabled={adjustDelta === 0 || adjustStock.isPending}
+              variant={adjustDelta < 0 ? "destructive" : "default"}
+            >
+              {adjustStock.isPending ? "Saving..." : adjustDelta >= 0 ? "Add Stock" : "Remove Stock"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

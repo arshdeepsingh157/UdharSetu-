@@ -1,14 +1,6 @@
-import * as oidc from "openid-client";
 import { type Request, type Response, type NextFunction } from "express";
 import type { AuthUser } from "@workspace/api-zod";
-import {
-  clearSession,
-  getOidcConfig,
-  getSessionId,
-  getSession,
-  updateSession,
-  type SessionData,
-} from "../lib/auth";
+import { clearSession, getSessionId, getSession } from "../lib/auth";
 
 declare global {
   namespace Express {
@@ -26,38 +18,29 @@ declare global {
   }
 }
 
-async function refreshIfExpired(
-  sid: string,
-  session: SessionData,
-): Promise<SessionData | null> {
-  const now = Math.floor(Date.now() / 1000);
-  if (!session.expires_at || now <= session.expires_at) return session;
-
-  if (!session.refresh_token) return null;
-
-  try {
-    const config = await getOidcConfig();
-    const tokens = await oidc.refreshTokenGrant(
-      config,
-      session.refresh_token,
-    );
-    session.access_token = tokens.access_token;
-    session.refresh_token = tokens.refresh_token ?? session.refresh_token;
-    session.expires_at = tokens.expiresIn()
-      ? now + tokens.expiresIn()!
-      : session.expires_at;
-    await updateSession(sid, session);
-    return session;
-  } catch {
-    return null;
-  }
-}
+// OIDC removed: no token refresh. Sessions are validated by existence/expiry only.
 
 export async function authMiddleware(
   req: Request,
   res: Response,
   next: NextFunction,
 ) {
+  // Dev bypass: when DISABLE_AUTH=true, treat requests as authenticated
+  if (process.env.DISABLE_AUTH === "true") {
+    const devUser: AuthUser = {
+      id: process.env.DEV_ADMIN_ID ?? "local-admin",
+      email: process.env.DEV_ADMIN_EMAIL ?? "dev@local",
+      firstName: process.env.DEV_ADMIN_FIRST_NAME ?? "Dev",
+      lastName: process.env.DEV_ADMIN_LAST_NAME ?? "Admin",
+      profileImageUrl: null,
+    };
+    req.user = devUser as unknown as Express.User;
+    req.isAuthenticated = function (this: Request) {
+      return true;
+    } as Request["isAuthenticated"];
+    next();
+    return;
+  }
   req.isAuthenticated = function (this: Request) {
     return this.user != null;
   } as Request["isAuthenticated"];
@@ -75,13 +58,6 @@ export async function authMiddleware(
     return;
   }
 
-  const refreshed = await refreshIfExpired(sid, session);
-  if (!refreshed) {
-    await clearSession(res, sid);
-    next();
-    return;
-  }
-
-  req.user = refreshed.user;
+  req.user = session.user as unknown as Express.User;
   next();
 }

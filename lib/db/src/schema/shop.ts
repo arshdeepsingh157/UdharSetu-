@@ -63,6 +63,8 @@ export const transactionsTable = pgTable(
       onDelete: "set null",
     }),
     type: varchar("type", { length: 16 }).notNull(),
+    paymentMethod: varchar("payment_method", { length: 16 }),
+    status: varchar("status", { length: 16 }).notNull().default("closed"),
     subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
     discount: numeric("discount", { precision: 12, scale: 2 })
       .notNull()
@@ -98,6 +100,7 @@ export const paymentsTable = pgTable(
       .notNull()
       .references(() => customersTable.id, { onDelete: "cascade" }),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    method: varchar("method", { length: 16 }).notNull().default("cash"),
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -106,8 +109,44 @@ export const paymentsTable = pgTable(
   (t) => [index("idx_payments_customer").on(t.customerId)],
 );
 
+export const stockAdjustmentsTable = pgTable("stock_adjustments", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => productsTable.id, { onDelete: "cascade" }),
+  delta: integer("delta").notNull(),
+  reason: varchar("reason", { length: 255 }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const returnsTable = pgTable(
+  "returns",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customersTable.id, { onDelete: "cascade" }),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => productsTable.id, { onDelete: "restrict" }),
+    productName: varchar("product_name", { length: 255 }).notNull(),
+    quantity: integer("quantity").notNull(),
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    lineTotal: numeric("line_total", { precision: 12, scale: 2 }).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("idx_returns_customer").on(t.customerId)],
+);
+
 export type Product = typeof productsTable.$inferSelect;
 export type Customer = typeof customersTable.$inferSelect;
 export type DbTransaction = typeof transactionsTable.$inferSelect;
 export type DbTransactionItem = typeof transactionItemsTable.$inferSelect;
 export type DbPayment = typeof paymentsTable.$inferSelect;
+export type StockAdjustment = typeof stockAdjustmentsTable.$inferSelect;
+export type DbReturn = typeof returnsTable.$inferSelect;

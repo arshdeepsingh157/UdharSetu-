@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { db, productsTable } from "@workspace/db";
+import { db, productsTable, stockAdjustmentsTable } from "@workspace/db";
 import { and, desc, eq, ilike, lte, sql } from "drizzle-orm";
 import {
   ListProductsQueryParams,
@@ -8,6 +8,8 @@ import {
   GetProductParams,
   UpdateProductParams,
   DeleteProductParams,
+  AdjustStockParams,
+  AdjustStockBody,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { serializeProduct } from "../lib/serializers";
@@ -20,13 +22,16 @@ router.get("/products", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid query" });
     return;
   }
-  const { q, lowStock } = parsed.data;
+  const { q, lowStock, category } = parsed.data;
   const conds = [] as ReturnType<typeof eq>[];
   if (q && q.trim()) {
     conds.push(ilike(productsTable.name, `%${q.trim()}%`));
   }
   if (lowStock) {
     conds.push(lte(productsTable.stock, productsTable.lowStockThreshold));
+  }
+  if (category && category.trim()) {
+    conds.push(eq(productsTable.category, category.trim()));
   }
   const rows = await db
     .select()
@@ -60,20 +65,25 @@ router.post("/products", requireAuth, async (req, res) => {
     return;
   }
   const data = parsed.data;
-  const [row] = await db
-    .insert(productsTable)
-    .values({
-      name: data.name,
-      sku: data.sku ?? null,
-      category: data.category ?? null,
-      unit: data.unit ?? null,
-      price: String(data.price),
-      costPrice: String(data.costPrice),
-      stock: data.stock,
-      lowStockThreshold: data.lowStockThreshold ?? 5,
-    })
-    .returning();
-  res.json(serializeProduct(row));
+  try {
+    const [row] = await db
+      .insert(productsTable)
+      .values({
+        name: data.name,
+        sku: data.sku ?? null,
+        category: data.category ?? null,
+        unit: data.unit ?? null,
+        price: String(data.price),
+        costPrice: String(data.costPrice),
+        stock: data.stock,
+        lowStockThreshold: data.lowStockThreshold ?? 5,
+      })
+      .returning();
+    res.json(serializeProduct(row));
+  } catch (err) {
+    console.error("create product failed", err);
+    res.status(500).json({ error: "Internal error" });
+  }
 });
 
 router.put("/products/:id", requireAuth, async (req, res) => {
@@ -121,6 +131,81 @@ router.delete("/products/:id", requireAuth, async (req, res) => {
       error: "Cannot delete product (likely referenced in transactions)",
     });
   }
+});
+
+// CSV export — must come before /:id routes would conflict (but is a sub-path so order matters at router level)
+router.get("/products/export/csv", requireAuth, async (_req, res) => {
+  const rows = await db
+    .select()
+    .from(productsTable)
+    .orderBy(productsTable.name);
+
+  const lines = [
+    "id,name,sku,category,unit,price,costPrice,stock,lowStockThreshold",
+    ...rows.map((r) =>
+      [
+        r.id,
+        `"${(r.name ?? "").replace(/"/g, '""')}"`,
+        r.sku ?? "",
+        r.category ?? "",
+        r.unit ?? "",
+        r.price,
+        r.costPrice,
+        r.stock,
+        r.lowStockThreshold,
+      ].join(","),
+    ),
+  ];
+
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="products-${new Date().toISOString().slice(0, 10)}.csv"`,
+  );
+  res.send(lines.join("\n"));
+});
+
+// Adjust stock
+router.post("/products/:id/adjust-stock", requireAuth, async (req, res) => {
+  const params = AdjustStockParams.safeParse(req.params);
+  const body = AdjustStockBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Invalid input" });
+    return;
+  }
+
+  const [product] = await db
+    .select()
+    .from(productsTable)
+    .where(eq(productsTable.id, params.data.id));
+
+  if (!product) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+
+  const newStock = Math.max(0, product.stock + body.data.delta);
+
+  const [updated] = await db
+    .update(productsTable)
+    .set({ stock: newStock, updatedAt: new Date() })
+    .where(eq(productsTable.id, params.data.id))
+    .returning();
+
+  const [adj] = await db
+    .insert(stockAdjustmentsTable)
+    .values({
+      productId: params.data.id,
+      delta: body.data.delta,
+      reason: body.data.reason ?? null,
+    })
+    .returning();
+
+  res.json({
+    id: updated.id,
+    stock: updated.stock,
+    adjustmentId: adj.id,
+  });
 });
 
 export default router;

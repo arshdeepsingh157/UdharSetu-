@@ -19,11 +19,17 @@ import {
   Receipt,
   UserPlus,
   Store,
+  Banknote,
+  Smartphone,
+  CreditCard,
+  Printer,
+  Filter,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,6 +40,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 
@@ -48,8 +61,10 @@ export default function Billing() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("__all__");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [type, setType] = useState<"cash" | "credit">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "card">("cash");
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [discount, setDiscount] = useState<number>(0);
   const [customerSearch, setCustomerSearch] = useState("");
@@ -61,7 +76,18 @@ export default function Billing() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: products, isLoading: isLoadingProducts } = useListProducts({ q: searchQuery });
+  const { data: products, isLoading: isLoadingProducts } = useListProducts({
+    q: searchQuery,
+    category: categoryFilter === "__all__" ? undefined : categoryFilter,
+  });
+  // Fetch all products (no filter) just to derive category list
+  const { data: allProducts } = useListProducts({});
+  const categories = useMemo(() => {
+    const cats = new Set<string>();
+    allProducts?.forEach((p) => { if (p.category) cats.add(p.category); });
+    return Array.from(cats).sort();
+  }, [allProducts]);
+
   const { data: customers, isLoading: isLoadingCustomers } = useListCustomers(
     { q: customerSearch },
     {
@@ -139,6 +165,7 @@ export default function Billing() {
             quantity: item.quantity,
           })),
           type,
+          paymentMethod: type === "cash" ? paymentMethod : undefined,
           customerId: type === "credit" ? customerId : null,
           discount: discount > 0 ? discount : undefined,
         },
@@ -146,7 +173,7 @@ export default function Billing() {
       {
         onSuccess: (data) => {
           toast({ title: "Sale completed successfully!" });
-          setLastSale({ ...data, cartItems: [...cart] });
+          setLastSale({ ...data, cartItems: [...cart], paymentMethod: type === "cash" ? paymentMethod : null });
           setShowReceipt(true);
           setCart([]);
           setDiscount(0);
@@ -201,10 +228,10 @@ export default function Billing() {
   }, [products]);
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex gap-4">
+    <div className="h-[calc(100vh-8rem)] flex gap-4 relative z-10 w-full max-w-[1280px] mx-auto p-4 lg:p-0">
       {/* Left Pane - Products */}
-      <div className="flex-1 flex flex-col bg-card rounded-xl border shadow-sm overflow-hidden">
-        <div className="p-4 border-b bg-muted/20">
+      <div className="flex-1 flex flex-col bg-card/60 backdrop-blur-xl rounded-2xl border border-white/20 shadow-2xl overflow-hidden">
+        <div className="p-4 border-b border-white/10 bg-muted/40 space-y-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
@@ -215,6 +242,27 @@ export default function Billing() {
               className="pl-9 bg-background"
             />
           </div>
+          {categories.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="h-8 text-xs bg-background w-44">
+                  <SelectValue placeholder="All categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All categories</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {categoryFilter !== "__all__" && (
+                <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setCategoryFilter("__all__")}>
+                  Clear
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <ScrollArea className="flex-1 p-4">
           {isLoadingProducts ? (
@@ -253,12 +301,12 @@ export default function Billing() {
       </div>
 
       {/* Right Pane - Cart */}
-      <div className="w-[400px] flex flex-col bg-card rounded-xl border shadow-sm overflow-hidden">
-        <div className="p-4 border-b bg-muted/20">
+      <div className="w-[400px] flex flex-col bg-card/60 backdrop-blur-xl rounded-2xl border border-white/20 shadow-2xl overflow-hidden">
+        <div className="p-4 border-b border-white/10 bg-muted/40">
           <ToggleGroup
             type="single"
             value={type}
-            onValueChange={(val) => {
+            onValueChange={(val: string) => {
               if (val) setType(val as "cash" | "credit");
             }}
             className="w-full"
@@ -272,10 +320,45 @@ export default function Billing() {
           </ToggleGroup>
         </div>
 
+        {type === "cash" && (
+          <div className="px-4 pb-3 border-b bg-muted/10">
+            <p className="text-xs font-medium text-muted-foreground mb-2">Payment Method</p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant={paymentMethod === "cash" ? "default" : "outline"}
+                size="sm"
+                className="flex-1"
+                onClick={() => setPaymentMethod("cash")}
+              >
+                <Banknote className="mr-1 h-4 w-4" /> Cash
+              </Button>
+              <Button
+                type="button"
+                variant={paymentMethod === "upi" ? "default" : "outline"}
+                size="sm"
+                className="flex-1"
+                onClick={() => setPaymentMethod("upi")}
+              >
+                <Smartphone className="mr-1 h-4 w-4" /> UPI
+              </Button>
+              <Button
+                type="button"
+                variant={paymentMethod === "card" ? "default" : "outline"}
+                size="sm"
+                className="flex-1"
+                onClick={() => setPaymentMethod("card")}
+              >
+                <CreditCard className="mr-1 h-4 w-4" /> Card
+              </Button>
+            </div>
+          </div>
+        )}
+
         {type === "credit" && (
           <div className="p-4 border-b space-y-3 bg-secondary/5">
             <div className="flex items-center justify-between">
-              <Label className="text-secondary-foreground font-semibold">Select Customer</Label>
+              <Label className="text-muted-foreground font-semibold">Select Customer</Label>
               <Button variant="ghost" size="sm" className="h-8 text-secondary" onClick={() => setShowNewCustomer(true)}>
                 <UserPlus className="h-4 w-4 mr-1" /> New
               </Button>
@@ -425,6 +508,12 @@ export default function Billing() {
                 <p className="text-muted-foreground">Type</p>
                 <p className="font-semibold uppercase">{lastSale?.type}</p>
               </div>
+              {lastSale?.type === "cash" && lastSale?.paymentMethod && (
+                <div>
+                  <p className="text-muted-foreground">Paid Via</p>
+                  <p className="font-semibold capitalize">{lastSale.paymentMethod}</p>
+                </div>
+              )}
               <div className="text-right">
                 <p className="text-muted-foreground">Customer</p>
                 <p className="font-semibold">{lastSale?.customerName || "Walk-in Customer"}</p>
@@ -463,7 +552,10 @@ export default function Billing() {
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={() => setShowReceipt(false)} className="w-full">
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer className="mr-2 h-4 w-4" /> Print
+            </Button>
+            <Button onClick={() => setShowReceipt(false)} className="flex-1">
               New Sale
             </Button>
           </DialogFooter>

@@ -40,6 +40,8 @@ import type {
   MobileTokenExchangeSuccess,
   PaymentInput,
   PortalLookupParams,
+  PortalPayInput,
+  PortalPayResult,
   Product,
   ProductInput,
   SalesTrendPoint,
@@ -47,6 +49,12 @@ import type {
   TopProduct,
   Transaction,
   TransactionDetail,
+  StockAdjustInput,
+  StockAdjustResult,
+  AdjustStockParams,
+  DaySummary,
+  GetDaySummaryParams,
+  ReturnItemsInput,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -1840,6 +1848,89 @@ export const useRecordCustomerPayment = <
 };
 
 /**
+ * @summary Return items purchased by a customer
+ */
+export const getReturnCustomerItemsUrl = (id: number) => {
+  return `/api/customers/${id}/return`;
+};
+
+export const returnCustomerItems = async (
+  id: number,
+  returnItemsInput: ReturnItemsInput,
+  options?: RequestInit,
+): Promise<CustomerDetail> => {
+  return customFetch<CustomerDetail>(getReturnCustomerItemsUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(returnItemsInput),
+  });
+};
+
+export const getReturnCustomerItemsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof returnCustomerItems>>,
+    TError,
+    { id: number; data: BodyType<ReturnItemsInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof returnCustomerItems>>,
+  TError,
+  { id: number; data: BodyType<ReturnItemsInput> },
+  TContext
+> => {
+  const mutationKey = ["returnCustomerItems"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof returnCustomerItems>>,
+    { id: number; data: BodyType<ReturnItemsInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+    return returnCustomerItems(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReturnCustomerItemsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof returnCustomerItems>>
+>;
+export type ReturnCustomerItemsMutationBody = BodyType<ReturnItemsInput>;
+export type ReturnCustomerItemsMutationError = ErrorType<unknown>;
+
+export const useReturnCustomerItems = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof returnCustomerItems>>,
+    TError,
+    { id: number; data: BodyType<ReturnItemsInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof returnCustomerItems>>,
+  TError,
+  { id: number; data: BodyType<ReturnItemsInput> },
+  TContext
+> => {
+  return useMutation(getReturnCustomerItemsMutationOptions(options));
+};
+
+/**
  * @summary Dashboard summary — totals, today/this month, credit vs paid.
  */
 export const getGetAnalyticsSummaryUrl = () => {
@@ -2389,3 +2480,207 @@ export function usePortalLookup<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Submit an online payment from the customer portal
+ */
+export const getPortalPayUrl = () => {
+  return `/api/portal/pay`;
+};
+
+export const portalPay = async (
+  portalPayInput: PortalPayInput,
+  options?: RequestInit,
+): Promise<PortalPayResult> => {
+  return customFetch<PortalPayResult>(getPortalPayUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(portalPayInput),
+  });
+};
+
+export const getPortalPayMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalPay>>,
+    TError,
+    { data: BodyType<PortalPayInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof portalPay>>,
+  TError,
+  { data: BodyType<PortalPayInput> },
+  TContext
+> => {
+  const mutationKey = ["portalPay"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof portalPay>>,
+    { data: BodyType<PortalPayInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+    return portalPay(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PortalPayMutationResult = NonNullable<Awaited<ReturnType<typeof portalPay>>>;
+export type PortalPayMutationBody = BodyType<PortalPayInput>;
+export type PortalPayMutationError = ErrorType<ErrorEnvelope>;
+
+/**
+ * @summary Submit an online payment from the customer portal
+ */
+export const usePortalPay = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalPay>>,
+    TError,
+    { data: BodyType<PortalPayInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof portalPay>>,
+  TError,
+  { data: BodyType<PortalPayInput> },
+  TContext
+> => {
+  return useMutation(getPortalPayMutationOptions(options));
+};
+
+// ─── Stock Adjust ──────────────────────────────────────────────────────────────
+export const getAdjustStockUrl = (params: AdjustStockParams) =>
+  `/api/products/${params.id}/adjust-stock`;
+
+export const adjustStock = async (
+  params: AdjustStockParams,
+  data: StockAdjustInput,
+  options?: RequestInit,
+): Promise<StockAdjustResult> => {
+  return customFetch<StockAdjustResult>(getAdjustStockUrl(params), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(data),
+  });
+};
+
+export const getAdjustStockMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adjustStock>>,
+    TError,
+    { params: AdjustStockParams; data: StockAdjustInput },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adjustStock>>,
+  TError,
+  { params: AdjustStockParams; data: StockAdjustInput },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  const mutationFn = ({
+    params,
+    data,
+  }: {
+    params: AdjustStockParams;
+    data: StockAdjustInput;
+  }) => adjustStock(params, data, requestOptions);
+  return { mutationFn, ...mutationOptions };
+};
+
+export const useAdjustStock = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adjustStock>>,
+    TError,
+    { params: AdjustStockParams; data: StockAdjustInput },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adjustStock>>,
+  TError,
+  { params: AdjustStockParams; data: StockAdjustInput },
+  TContext
+> => {
+  return useMutation(getAdjustStockMutationOptions(options));
+};
+
+// ─── Day Summary ───────────────────────────────────────────────────────────────
+export const getDaySummaryUrl = (params?: GetDaySummaryParams) => {
+  const qs = params?.date ? `?date=${params.date}` : "";
+  return `/api/analytics/day-summary${qs}`;
+};
+
+export const getDaySummary = async (
+  params?: GetDaySummaryParams,
+  options?: RequestInit,
+): Promise<DaySummary> => {
+  return customFetch<DaySummary>(getDaySummaryUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getDaySummaryQueryKey = (params?: GetDaySummaryParams) =>
+  [`/api/analytics/day-summary`, ...(params ? [params] : [])] as const;
+
+export const getDaySummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDaySummary>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetDaySummaryParams,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getDaySummary>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getDaySummaryQueryKey(params);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getDaySummary>>> = ({ signal }) =>
+    getDaySummary(params, { signal, ...requestOptions });
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDaySummary>>,
+    TError,
+    TData
+  >;
+};
+
+export const useGetDaySummary = <
+  TData = Awaited<ReturnType<typeof getDaySummary>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetDaySummaryParams,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getDaySummary>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+  const queryOptions = getDaySummaryQueryOptions(params, options);
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
+  query.queryKey = queryOptions.queryKey;
+  return query;
+};

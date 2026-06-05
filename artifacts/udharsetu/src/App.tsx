@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import Inventory from "@/pages/inventory";
 import Customers from "@/pages/customers";
 import CustomerDetail from "@/pages/customer-detail";
 import Portal from "@/pages/portal";
+import WalkinBilling from "@/pages/walkin-billing";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,15 +27,13 @@ const queryClient = new QueryClient({
 
 function ProtectedRoute({ component: Component, ...rest }: any) {
   const { isAuthenticated, isLoading } = useAuth();
-  const [, setLocation] = useLocation();
 
   if (isLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><div className="animate-pulse w-8 h-8 rounded-full bg-primary/20"></div></div>;
   }
 
   if (!isAuthenticated) {
-    setLocation("/login");
-    return null;
+    return <Redirect to="/login" />;
   }
 
   return (
@@ -54,7 +53,8 @@ function Router() {
       <Route path="/billing" component={() => <ProtectedRoute component={Billing} />} />
       <Route path="/inventory" component={() => <ProtectedRoute component={Inventory} />} />
       <Route path="/customers" component={() => <ProtectedRoute component={Customers} />} />
-      <Route path="/customers/:id" component={(params: any) => <ProtectedRoute component={CustomerDetail} params={params} />} />
+      <Route path="/customers/:id" component={() => <ProtectedRoute component={CustomerDetail} />} />
+      <Route path="/walkin" component={() => <ProtectedRoute component={WalkinBilling} />} />
       
       <Route component={NotFound} />
     </Switch>
@@ -77,3 +77,5 @@ function App() {
 }
 
 export default App;
+
+

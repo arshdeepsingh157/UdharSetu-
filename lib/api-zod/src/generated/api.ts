@@ -99,6 +99,7 @@ export const LogoutMobileSessionResponse = zod.object({
 export const ListProductsQueryParams = zod.object({
   q: zod.coerce.string().optional(),
   lowStock: zod.coerce.boolean().optional(),
+  category: zod.coerce.string().optional(),
 });
 
 export const ListProductsResponseItem = zod.object({
@@ -282,10 +283,23 @@ export const GetCustomerResponse = zod.object({
       customerId: zod.number().nullish(),
       customerName: zod.string().nullish(),
       type: zod.enum(["cash", "credit"]),
+      status: zod.enum(["open", "closed"]).default("closed"),
       subtotal: zod.number(),
       discount: zod.number(),
       totalAmount: zod.number(),
       itemsCount: zod.number().optional(),
+      items: zod
+        .array(
+          zod.object({
+            id: zod.number(),
+            productId: zod.number(),
+            productName: zod.string(),
+            quantity: zod.number(),
+            unitPrice: zod.number(),
+            lineTotal: zod.number(),
+          }),
+        )
+        .optional(),
       createdAt: zod.coerce.date(),
     }),
   ),
@@ -294,10 +308,24 @@ export const GetCustomerResponse = zod.object({
       id: zod.number(),
       customerId: zod.number(),
       amount: zod.number(),
+      method: zod.enum(["cash", "upi", "card"]).default("cash"),
       note: zod.string().nullish(),
       createdAt: zod.coerce.date(),
     }),
   ),
+  returns: zod.array(
+    zod.object({
+      id: zod.number(),
+      customerId: zod.number(),
+      productId: zod.number(),
+      productName: zod.string(),
+      quantity: zod.number(),
+      unitPrice: zod.number(),
+      lineTotal: zod.number(),
+      note: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ).optional(),
 });
 
 export const UpdateCustomerParams = zod.object({
@@ -330,6 +358,23 @@ export const DeleteCustomerResponse = zod.object({
   success: zod.boolean(),
 });
 
+export const ReturnCustomerItemsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ReturnCustomerItemsBody = zod.object({
+  items: zod
+    .array(
+      zod.object({
+        productId: zod.number(),
+        quantity: zod.number().int().min(1),
+        unitPrice: zod.number().optional(),
+      }),
+    )
+    .min(1),
+  note: zod.string().optional(),
+});
+
 /**
  * @summary Create a sale (cash or credit). Decrements inventory and updates customer credit atomically.
  */
@@ -347,6 +392,7 @@ export const CreateBillBody = zod.object({
     )
     .min(1),
   type: zod.enum(["cash", "credit"]),
+  paymentMethod: zod.enum(["cash", "upi", "card"]).nullish(),
   customerId: zod.number().nullish(),
   discount: zod
     .number()
@@ -359,6 +405,7 @@ export const CreateBillResponse = zod.object({
   customerId: zod.number().nullish(),
   customerName: zod.string().nullish(),
   type: zod.enum(["cash", "credit"]),
+  paymentMethod: zod.enum(["cash", "upi", "card"]).nullish(),
   subtotal: zod.number(),
   discount: zod.number(),
   totalAmount: zod.number(),
@@ -429,6 +476,7 @@ export const recordCustomerPaymentBodyAmountExclusiveMin = 0;
 
 export const RecordCustomerPaymentBody = zod.object({
   amount: zod.number().gt(recordCustomerPaymentBodyAmountExclusiveMin),
+  method: zod.enum(["cash", "upi", "card"]).default("cash"),
   note: zod.string().nullish(),
 });
 
@@ -461,6 +509,7 @@ export const RecordCustomerPaymentResponse = zod.object({
       id: zod.number(),
       customerId: zod.number(),
       amount: zod.number(),
+      method: zod.enum(["cash", "upi", "card"]).default("cash"),
       note: zod.string().nullish(),
       createdAt: zod.coerce.date(),
     }),
@@ -483,6 +532,9 @@ export const GetAnalyticsSummaryResponse = zod.object({
   lowStockCount: zod.number(),
   cashSalesMonth: zod.number(),
   creditSalesMonth: zod.number(),
+  cashByMethodMonth: zod.number(),
+  upiSalesMonth: zod.number(),
+  cardSalesMonth: zod.number(),
 });
 
 /**
@@ -492,6 +544,8 @@ export const getSalesTrendQueryDaysDefault = 30;
 
 export const GetSalesTrendQueryParams = zod.object({
   days: zod.coerce.number().default(getSalesTrendQueryDaysDefault),
+  from: zod.coerce.string().optional(),
+  to: zod.coerce.string().optional(),
 });
 
 export const GetSalesTrendResponseItem = zod.object({
@@ -585,10 +639,23 @@ export const PortalLookupResponse = zod.object({
       customerId: zod.number().nullish(),
       customerName: zod.string().nullish(),
       type: zod.enum(["cash", "credit"]),
+      status: zod.enum(["open", "closed"]).default("closed"),
       subtotal: zod.number(),
       discount: zod.number(),
       totalAmount: zod.number(),
       itemsCount: zod.number().optional(),
+      items: zod
+        .array(
+          zod.object({
+            id: zod.number(),
+            productId: zod.number(),
+            productName: zod.string(),
+            quantity: zod.number(),
+            unitPrice: zod.number(),
+            lineTotal: zod.number(),
+          }),
+        )
+        .optional(),
       createdAt: zod.coerce.date(),
     }),
   ),
@@ -601,4 +668,77 @@ export const PortalLookupResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  returns: zod.array(
+    zod.object({
+      id: zod.number(),
+      customerId: zod.number(),
+      productId: zod.number(),
+      productName: zod.string(),
+      quantity: zod.number(),
+      unitPrice: zod.number(),
+      lineTotal: zod.number(),
+      note: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ).optional(),
+});
+
+/**
+ * @summary Submit an online payment from the customer portal
+ */
+export const portalPayBodyAmountExclusiveMin = 0;
+
+export const PortalPayBody = zod.object({
+  phone: zod.string().min(10),
+  amount: zod.number().gt(portalPayBodyAmountExclusiveMin),
+  method: zod.enum(["upi", "card"]),
+});
+
+export const PortalPayResponse = zod.object({
+  customer: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    phone: zod.string(),
+    totalCredit: zod.number(),
+  }),
+  paid: zod.number(),
+  method: zod.enum(["upi", "card"]),
+});
+
+/**
+ * @summary Adjust stock for a product (restock or wastage)
+ */
+export const AdjustStockParams = zod.object({
+  id: zod.coerce.number().int().positive(),
+});
+
+export const AdjustStockBody = zod.object({
+  delta: zod.number().int(),
+  reason: zod.string().optional(),
+});
+
+export const AdjustStockResponse = zod.object({
+  id: zod.number(),
+  stock: zod.number(),
+  adjustmentId: zod.number(),
+});
+
+/**
+ * @summary Day-end summary for a given date
+ */
+export const GetDaySummaryQueryParams = zod.object({
+  date: zod.coerce.string().optional(),
+});
+
+export const GetDaySummaryResponse = zod.object({
+  date: zod.string(),
+  totalSales: zod.number(),
+  totalProfit: zod.number(),
+  transactionCount: zod.number(),
+  cashSales: zod.number(),
+  upiSales: zod.number(),
+  cardSales: zod.number(),
+  creditSales: zod.number(),
+  paymentsReceived: zod.number(),
+  newCreditGiven: zod.number(),
 });

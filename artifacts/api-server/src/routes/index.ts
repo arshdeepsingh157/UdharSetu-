@@ -7,6 +7,8 @@ import billingRouter from "./billing";
 import transactionsRouter from "./transactions";
 import analyticsRouter from "./analytics";
 import portalRouter from "./portal";
+import debugRouter from "./debug";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
@@ -18,5 +20,7 @@ router.use(billingRouter);
 router.use(transactionsRouter);
 router.use(analyticsRouter);
 router.use(portalRouter);
+router.use(debugRouter);
+router.use(adminRouter);
 
 export default router;
